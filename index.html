@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="theme-color" content="#17120f" />
+<title>Caja — El Troncón de Zacatecas</title>
+<style>
+:root{color-scheme:light dark}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:#17120f;color:#f7efe8}
+.wrap{max-width:1000px;margin:0 auto;padding:16px}
+.grid-products{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+@media(min-width:700px){.grid-products{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.product{min-height:110px;border:2px solid #4a3830;border-radius:18px;background:#241b17;color:#fff;padding:14px;font-weight:800;font-size:18px;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;gap:6px;touch-action:manipulation}
+.product:active{transform:scale(.98)}
+.price{font-size:15px;font-weight:700;opacity:.75}.qty{display:none;margin-top:4px;border-radius:999px;padding:3px 9px;background:#2e7d32;color:white;font-size:13px}.product.selected .qty{display:inline-block}
+.panel{background:#211915;border:1px solid #47362e;border-radius:18px;padding:16px;margin-top:14px}
+.row{display:grid;grid-template-columns:1fr;gap:14px}@media(min-width:800px){.row{grid-template-columns:1fr 1fr}}
+.line{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid #3b2c26}.line:last-child{border-bottom:0}
+.btn{min-height:48px;border-radius:14px;padding:10px 14px;font-weight:800;border:1px solid #514039;background:#2d211c;color:#fff}.primary{background:#2f7d32;border-color:transparent}.danger{background:#3b211e;color:#ffb4ab}.full{width:100%}
+input,select{width:100%;min-height:48px;border-radius:12px;border:1px solid #514038;background:#201814;color:#fff;padding:10px 12px;font-size:16px}
+.total{font-size:34px;font-weight:900;line-height:1}.muted{opacity:.68}.summary{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;text-align:center}.small{font-size:12px}.big{font-size:22px;font-weight:900}
+.controls{display:flex;gap:10px;flex-wrap:wrap;align-items:center}.space{margin-top:14px}.cashchange{display:flex;justify-content:space-between;gap:12px;align-items:center;background:#1f3020;border-radius:12px;padding:12px}.label{font-size:14px;font-weight:800;margin-bottom:6px;display:block}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="grid-products" id="productGrid"></div>
+
+  <div class="row">
+    <section class="panel">
+      <div class="controls" style="justify-content:space-between">
+        <h2 style="margin:0">Orden <span id="orderNumber">#1</span></h2>
+        <button class="btn danger" id="clearOrder" type="button">Borrar orden</button>
+      </div>
+      <div id="orderLines" class="space"><div class="muted">Todavía no has agregado nada.</div></div>
+    </section>
+
+    <section class="panel">
+      <div class="controls" style="justify-content:space-between;align-items:end">
+        <div><div class="small muted" style="font-weight:800">TOTAL</div><div class="total" id="total">$0.00</div></div>
+        <div class="small muted"><span id="itemCount">0</span> artículos</div>
+      </div>
+
+      <div class="row space" style="grid-template-columns:1fr 1fr">
+        <label><span class="label">Pago</span><select id="payment"><option value="cash">Efectivo</option><option value="card">Tarjeta</option></select></label>
+        <label id="cashWrap"><span class="label">Me dieron</span><input id="cashReceived" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0.00" /></label>
+      </div>
+
+      <div class="cashchange space"><strong>Cambio</strong><span class="big" id="change">$0.00</span></div>
+      <button class="btn primary full space" id="completeOrder" type="button">Cobrar y terminar orden</button>
+      <div id="status" class="small muted space" aria-live="polite"></div>
+    </section>
+  </div>
+
+  <section class="panel">
+    <div class="summary">
+      <div><div class="small muted" style="font-weight:800">VENTAS</div><div class="big" id="salesTotal">$0.00</div></div>
+      <div><div class="small muted" style="font-weight:800">ÓRDENES</div><div class="big" id="ordersTotal">0</div></div>
+      <div><div class="small muted" style="font-weight:800">ÚLTIMA</div><div class="big" id="lastOrder">—</div></div>
+    </div>
+    <div class="controls space" style="justify-content:center"><button class="btn" id="resetDay" type="button">Cerrar / reiniciar día</button></div>
+  </section>
+</div>
+<script>
+(()=>{
+const products=[
+{id:'taco',name:'🌮 Taco',price:3},
+{id:'combo',name:'🌮 Combo 5 tacos + Coca',price:15},
+{id:'coca',name:'🥤 Coca',price:2.5},
+{id:'sprite',name:'🥤 Sprite',price:2.5},
+{id:'naranja',name:'🍊 Refresco naranja',price:2.5},
+{id:'lata',name:'🥫 Refresco de lata',price:1.5},
+{id:'agua',name:'💧 Agua',price:1}
+];
+const KEY='troncon_pos_v1';
+const fresh=()=>({cart:{},order:1,sales:0,orders:0,last:null});
+let state=fresh();
+try{const saved=localStorage.getItem(KEY);if(saved){state={...fresh(),...JSON.parse(saved),cart:{}}}}catch(e){}
+const $=id=>document.getElementById(id), grid=$('productGrid'), lines=$('orderLines'), totalEl=$('total'), countEl=$('itemCount'), cash=$('cashReceived'), payment=$('payment'), cashWrap=$('cashWrap'), changeEl=$('change'), status=$('status');
+const money=n=>'$'+Number(n||0).toFixed(2);
+const total=()=>products.reduce((s,p)=>s+(state.cart[p.id]||0)*p.price,0);
+const count=()=>Object.values(state.cart).reduce((a,b)=>a+b,0);
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify({...state,cart:{}}))}catch(e){}};
+products.forEach(p=>{const b=document.createElement('button');b.type='button';b.className='product';b.dataset.id=p.id;b.innerHTML='<span>'+p.name+'</span><span class="price">'+money(p.price)+'</span><span class="qty">0</span>';b.addEventListener('click',()=>{state.cart[p.id]=(state.cart[p.id]||0)+1;render();});grid.appendChild(b)});
+function calcChange(){const t=total(),got=Math.max(0,parseFloat(cash.value)||0),isCard=payment.value==='card';cashWrap.style.display=isCard?'none':'';changeEl.textContent=money(isCard?0:Math.max(0,got-t));}
+function render(){grid.querySelectorAll('.product').forEach(b=>{const q=state.cart[b.dataset.id]||0;b.classList.toggle('selected',q>0);b.querySelector('.qty').textContent='x'+q});const chosen=products.filter(p=>(state.cart[p.id]||0)>0);if(!chosen.length){lines.innerHTML='<div class="muted">Todavía no has agregado nada.</div>'}else{lines.innerHTML='';chosen.forEach(p=>{const q=state.cart[p.id],row=document.createElement('div');row.className='line';row.innerHTML='<div><strong>'+p.name+'</strong><div class="small muted">'+q+' × '+money(p.price)+'</div></div><div class="controls"><button type="button" class="btn" data-minus="'+p.id+'">−</button><strong>'+money(q*p.price)+'</strong></div>';lines.appendChild(row)});lines.querySelectorAll('[data-minus]').forEach(b=>b.addEventListener('click',()=>{const id=b.dataset.minus;state.cart[id]=Math.max(0,(state.cart[id]||0)-1);render()}))}totalEl.textContent=money(total());countEl.textContent=count();$('orderNumber').textContent='#'+state.order;$('salesTotal').textContent=money(state.sales);$('ordersTotal').textContent=state.orders;$('lastOrder').textContent=state.last?('#'+state.last):'—';calcChange()}
+payment.addEventListener('change',calcChange);cash.addEventListener('input',calcChange);
+$('clearOrder').addEventListener('click',()=>{state.cart={};cash.value='';status.textContent='Orden borrada.';render()});
+$('completeOrder').addEventListener('click',()=>{const t=total();if(t<=0){status.textContent='Agrega productos antes de cobrar.';return}if(payment.value==='cash'){const got=parseFloat(cash.value)||0;if(got<t){status.textContent='El efectivo recibido no alcanza para cubrir el total.';return}}const finished=state.order;state.sales+=t;state.orders+=1;state.last=finished;state.order+=1;state.cart={};cash.value='';save();status.textContent='Orden #'+finished+' cobrada por '+money(t)+'.';render()});
+$('resetDay').addEventListener('click',()=>{if(confirm('¿Seguro que quieres reiniciar las ventas del día?')){state=fresh();save();cash.value='';status.textContent='Día reiniciado.';render()}});
+render();
+})();
+</script>
+</body>
+</html>
